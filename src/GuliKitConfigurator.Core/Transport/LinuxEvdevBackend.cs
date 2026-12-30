@@ -151,7 +151,8 @@ public sealed class LinuxEvdevBackend : IGamepadBackend
                     ProductId: id.Product,
                     SlotIndex: ExtractEventNumber(path),
                     DevicePath: path,
-                    SupportsRumble: true));
+                    SupportsRumble: true,
+                    IsWireless: id.BusType == 0x05 ? true : (id.BusType == 0x03 ? false : null)));
             }
             finally
             {

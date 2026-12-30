@@ -13,9 +13,17 @@ public sealed record DeviceListItem(
     ControllerIdentity? Identity,
     RumbleScaleMode ScaleMode)
 {
+    public string ConnectionLabel =>
+        Candidate.IsWireless switch
+        {
+            false => "USB / Wired",
+            true => Identity?.Transport == ConnectionTransport.Bluetooth ? "Bluetooth" : "Wireless",
+            null => Identity?.Transport == ConnectionTransport.Bluetooth ? "Bluetooth" : "USB / 2.4G"
+        };
+
     public string DisplayLabel =>
         Identity is not null
-            ? $"{Candidate.Id} — {Identity.Model.ToDisplayName()} ({Identity.FormattedVersion}, {Identity.Transport})"
+            ? $"{Candidate.Id} — {Identity.Model.ToDisplayName()} ({Identity.FormattedVersion}, {ConnectionLabel})"
             : $"{Candidate.Id} — {Candidate.DisplayName} (Unverified)";
 
     public override string ToString() => DisplayLabel;
@@ -208,7 +216,7 @@ public sealed class MainWindowViewModel : ObservableObject
 
     public string ConnectedBadgeText =>
         SelectedDevice?.Identity is { } id
-            ? $"{id.Model.ToDisplayName()} • {id.FormattedVersion} • {id.Transport} ({SelectedDevice.ScaleMode})"
+            ? $"{id.Model.ToDisplayName()} • {id.FormattedVersion} [0x{id.RawVersionByte:X2}] • {SelectedDevice.ConnectionLabel}"
             : "No verified GuliKit controller selected";
 
     public string FactoryResetButtonLabel =>

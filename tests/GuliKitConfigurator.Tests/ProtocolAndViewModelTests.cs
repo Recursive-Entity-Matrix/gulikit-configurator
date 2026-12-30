@@ -9,10 +9,12 @@ namespace GuliKitConfigurator.Tests;
 public sealed class ProtocolAndViewModelTests
 {
     [Fact]
-    public void CyberPowerUps_IsExplicitlyBlocked()
+    public void UpsPowerHidVendors_AreExplicitlyBlocked()
     {
-        Assert.True(DeviceFilterRules.IsBlockedDevice(0x0764, 0x0601, out var reason));
-        Assert.Contains("CyberPower UPS", reason);
+        Assert.True(DeviceFilterRules.IsBlockedDevice(0x0764, 0x0601, out var reason1));
+        Assert.Contains("UPS", reason1);
+        Assert.True(DeviceFilterRules.IsBlockedDevice(0x051D, 0x0002, out var reason2));
+        Assert.Contains("UPS", reason2);
         Assert.False(DeviceFilterRules.IsBlockedDevice(0x045E, 0x028E, out _));
     }
 
@@ -127,7 +129,7 @@ public sealed class ProtocolAndViewModelTests
         var client = new GuliKitProtocolClient(fakeBackend);
         var vm = new MainWindowViewModel(client);
 
-        // Scan: Slot 0 is blocked CyberPower UPS, Slot 1 is generic Xbox controller, Slot 2 is KK3 Max (0x39, V5.9)
+        // Scan: Slot 0 is a blocked 0-button UPS HID device, Slot 1 is a generic Xbox pad, Slot 2 is a KK3 Max (0x39, V5.9)
         await vm.ScanDevicesAsync();
 
         Assert.Single(vm.Devices);
@@ -170,7 +172,7 @@ public sealed class ProtocolAndViewModelTests
             {
                 list.Add(new GamepadCandidateInfo(
                     "hid-blocked:0764:0601",
-                    "CyberPower UPS",
+                    "USB UPS HID",
                     Name,
                     0x0764,
                     0x0601,
@@ -178,7 +180,7 @@ public sealed class ProtocolAndViewModelTests
                     "HID\\VID_0764&PID_0601",
                     SupportsRumble: false,
                     IsFilteredOut: true,
-                    FilterReason: "Blocked CyberPower UPS"));
+                    FilterReason: "Blocked non-gamepad HID (UPS)"));
             }
 
             // Slot 1: ordinary non-GuliKit controller

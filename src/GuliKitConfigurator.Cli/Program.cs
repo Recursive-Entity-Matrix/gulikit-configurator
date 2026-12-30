@@ -132,9 +132,10 @@ static async Task<int> RunListAsync(
             activeGuliKitCount++;
             if (!asJson)
             {
+                string link = FormatLinkLabel(c, identity);
                 Console.WriteLine(
-                    $"  [GULIKIT]  {c.Id,-18} {identity.Model.ToDisplayName()} | FW {identity.FormattedVersion} | " +
-                    $"Transport: {identity.Transport} ({scaleMode}) | Host VID:PID {c.VidPidFormatted} | Post-exit LT/RT: 0x{postTriggers.Lt:X2}/0x{postTriggers.Rt:X2}");
+                    $"  [GULIKIT]  {c.Id,-18} {identity.Model.ToDisplayName()} | FW {identity.FormattedVersion} [0x{identity.RawVersionByte:X2}] | " +
+                    $"Link: {link} ({scaleMode}) | Host VID:PID {c.VidPidFormatted} | Post-exit LT/RT: 0x{postTriggers.Lt:X2}/0x{postTriggers.Rt:X2}");
             }
 
             probeResults.Add(new
@@ -264,7 +265,7 @@ static async Task<int> RunInfoAsync(
         Console.WriteLine($"Device:           {target.Id} ({target.DisplayName})");
         Console.WriteLine($"Model:            {identity.Model.ToDisplayName()} [0x{identity.RawModelByte:X2}]");
         Console.WriteLine($"Firmware:         {identity.FormattedVersion} [raw 0x{identity.RawVersionByte:X2}]");
-        Console.WriteLine($"Transport:        {identity.Transport} (DriverScale={resolved.ScaleMode})");
+        Console.WriteLine($"Link:             {FormatLinkLabel(target, identity)} (wire bit7={identity.Transport}, DriverScale={resolved.ScaleMode})");
         Console.WriteLine($"Post-Exit LT/RT:  0x{postTriggers.LeftTrigger:X2} / 0x{postTriggers.RightTrigger:X2}");
     }
 
@@ -548,7 +549,7 @@ static void PrintReadSummary(
         return;
     }
 
-    Console.WriteLine($"=== {id.Model.ToDisplayName()} ({id.FormattedVersion}, {id.Transport}, {result.ScaleMode}) on {target.Id} ===");
+    Console.WriteLine($"=== {id.Model.ToDisplayName()} ({id.FormattedVersion} [0x{id.RawVersionByte:X2}], {FormatLinkLabel(target, id)}, {result.ScaleMode}) on {target.Id} ===");
     Console.WriteLine($"Read completed in {result.Elapsed.TotalMilliseconds:F0} ms ({s.RawRegistersReceived.Count} register records, post-exit LT/RT = 0x{result.PostExitTriggers.LeftTrigger:X2}/0x{result.PostExitTriggers.RightTrigger:X2})");
     Console.WriteLine();
     Console.WriteLine($"Vibration:        Mode = {s.VibrationMode}, Level = {s.VibrationLevel}");
@@ -723,6 +724,14 @@ static string? GetOption(string[] args, string name)
     return null;
 }
 
+static string FormatLinkLabel(GamepadCandidateInfo candidate, ControllerIdentity identity) =>
+    candidate.IsWireless switch
+    {
+        false => "USB / Wired",
+        true => identity.Transport == ConnectionTransport.Bluetooth ? "Bluetooth" : "Wireless",
+        null => identity.Transport == ConnectionTransport.Bluetooth ? "Bluetooth" : "USB / 2.4G"
+    };
+
 static void PrintHelp()
 {
     Console.WriteLine("""
@@ -730,7 +739,7 @@ static void PrintHelp()
 
         Commands:
           gulikit list [--all] [--json] [-v]
-              Enumerate connected gamepads safely (blocks CyberPower UPS 0764:0601; never assumes index 0).
+              Enumerate connected gamepads safely (filters out non-gamepad/UPS HID devices; never assumes index 0).
 
           gulikit info [-d <id|slot>] [--json] [-v]
               Non-destructive model, firmware version, and transport query.

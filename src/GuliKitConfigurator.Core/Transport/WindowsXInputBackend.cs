@@ -10,9 +10,11 @@ public sealed partial class WindowsXInputBackend : IGamepadBackend
 
     private const uint ErrorSuccess = 0;
     private const byte XinputDevTypeGamepad = 0x01;
+    private const ushort XinputCapsWireless = 0x0002;
+    private const byte BatteryDevTypeGamepad = 0x00;
+    private const byte BatteryTypeWired = 0x01;
     private const uint RimTypeHid = 2;
     private const uint RidiDeviceName = 0x20000007;
-    private const uint RidiDeviceInfo = 0x2000000b;
 
     private static IntPtr _xinputLib;
     private static readonly object InitLock = new();
@@ -20,6 +22,7 @@ public sealed partial class WindowsXInputBackend : IGamepadBackend
     private static unsafe delegate* unmanaged[Stdcall]<uint, XinputState*, uint> _pGetState;
     private static unsafe delegate* unmanaged[Stdcall]<uint, XinputVibration*, uint> _pSetState;
     private static unsafe delegate* unmanaged[Stdcall]<uint, uint, XinputCapabilities*, uint> _pGetCapabilities;
+    private static unsafe delegate* unmanaged[Stdcall]<uint, byte, XinputBatteryInformation*, uint> _pGetBatteryInfo;
 
     [GeneratedRegex(@"(?:VID_([0-9A-Fa-f]{4})&PID_([0-9A-Fa-f]{4})|VID&[0-9A-Fa-f]{4}([0-9A-Fa-f]{4})_PID&([0-9A-Fa-f]{4}))", RegexOptions.CultureInvariant)]
     private static partial Regex VidPidRegex();
@@ -56,6 +59,11 @@ public sealed partial class WindowsXInputBackend : IGamepadBackend
                 NativeLibrary.GetExport(_xinputLib, "XInputSetState");
             _pGetCapabilities = (delegate* unmanaged[Stdcall]<uint, uint, XinputCapabilities*, uint>)
                 NativeLibrary.GetExport(_xinputLib, "XInputGetCapabilities");
+
+            if (NativeLibrary.TryGetExport(_xinputLib, "XInputGetBatteryInformation", out var batPtr))
+            {
+                _pGetBatteryInfo = (delegate* unmanaged[Stdcall]<uint, byte, XinputBatteryInformation*, uint>)batPtr;
+            }
         }
     }
 
@@ -141,6 +149,16 @@ public sealed partial class WindowsXInputBackend : IGamepadBackend
                 continue;
             }
 
+            bool? isWireless = null;
+            if (_pGetBatteryInfo != null)
+            {
+                XinputBatteryInformation bat = default;
+                if (_pGetBatteryInfo(slot, BatteryDevTypeGamepad, &bat) == ErrorSuccess)
+                    isWireless = bat.BatteryType != BatteryTypeWired;
+            }
+            if (!isWireless.HasValue && capRc == ErrorSuccess)
+                isWireless = (caps.Flags & XinputCapsWireless) != 0;
+
             var label = vid.HasValue && pid.HasValue
                 ? $"XInput Slot {slot} ({vid.Value:X4}:{pid.Value:X4})"
                 : $"XInput Slot {slot}";
@@ -153,7 +171,8 @@ public sealed partial class WindowsXInputBackend : IGamepadBackend
                 ProductId: pid,
                 SlotIndex: (int)slot,
                 DevicePath: path,
-                SupportsRumble: supportsRumble));
+                SupportsRumble: supportsRumble,
+                IsWireless: isWireless));
         }
 
         return results;
@@ -323,6 +342,13 @@ public sealed partial class WindowsXInputBackend : IGamepadBackend
         public ushort Flags;
         public XinputGamepad Gamepad;
         public XinputVibration Vibration;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct XinputBatteryInformation
+    {
+        public byte BatteryType;
+        public byte BatteryLevel;
     }
 
     [StructLayout(LayoutKind.Sequential)]

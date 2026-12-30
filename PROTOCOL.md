@@ -33,28 +33,28 @@ To make the exact same protocol work over **both** USB/2.4G and Bluetooth XInput
    - Browser float formula (`calculateOutValue`):
      $$\text{magnitude} = \begin{cases} 0 & \text{if } b = 0 \\ \left(\frac{b}{255.0} \times 2.55\right) + 0.005 = \frac{b}{100.0} + 0.005 & \text{if } b > 0 \end{cases}$$
      The `+ 0.005` bias prevents floating-point truncation when Chromium's Bluetooth HID backend (`XboxHidController`) converts `0.0..1.0` to an integer percentage `trunc(mag * 100)`.
-   - **Empirical Native XInput Rule (Verified on Windows 11 + Live NS39):** Unlike Chromium's direct Bluetooth HID backend, Windows' native `xinput1_4.dll` (`XInputSetState`) **always** shifts `wMotorSpeed >> 8` (`b * 257`, `Scale255`) even when the controller reports `RT` bit 7 = `1` (`Bluetooth`, e.g., `RT = 0xB9`). Native clients must **lock onto whichever rumble scaling (`Scale255` vs. `Scale100`) succeeded during the initial handshake** rather than switching scaling based on `RT` bit 7.
+   - **Empirical Native XInput Rule (Verified on Windows 11 + NS39):** Unlike Chromium's direct Bluetooth HID backend, Windows' native `xinput1_4.dll` (`XInputSetState`) **always** shifts `wMotorSpeed >> 8` (`b * 257`, `Scale255`), even when the controller sets `RT` bit 7 = `1`. Furthermore, NS39 firmware can report bit 7 = `1` even over a wired USB XInput connection (`BATTERY_TYPE_WIRED`). Native clients should **lock onto whichever rumble scaling (`Scale255` vs. `Scale100`) succeeded during the initial handshake** rather than switching scaling based on `RT` bit 7, and query OS bus/battery metadata when displaying wired vs. wireless status.
 
 *(This `0..99` ceiling is also why RGB channel writes divide `0..255` by `3` (`255 / 3 = 85 = 0x55 <= 99`), why Blue RGB register IDs use `0x48..0x4F` (`72..79`) instead of `0x88..0x8F`, and why the highest discrete command argument is `0x60` (`96`).)*
 
 ---
 
-## 2. Root Cause of `setup.gulikit.com` Crash (0-Button Gamepad / CyberPower UPS Bug)
+## 2. Why `setup.gulikit.com` Fails on Multi-HID Systems (0-Button Gamepad Bug)
 
-`gamepadSetting.js` fails completely when a non-gamepad HID device (such as a CyberPower UPS `CP1500AVRLCD3`, `VID_0764&PID_0601`) enumerates in `navigator.getGamepads()` at slot `0` with `buttons.length === 0`:
+`gamepadSetting.js` breaks completely whenever any non-gamepad HID peripheral (such as a USB UPS battery backup, foot pedal, or sensor device) enumerates in `navigator.getGamepads()` at slot `0` with `buttons.length === 0`:
 
 1. **Multi-device discovery crash (`scangamepads`):** When `connectedGamepads.size > 1`, `scangamepads()` sends the version query to all slots that expose `vibrationActuator`, then on the next `requestAnimationFrame` iterates `for (let i = 0; i < gamepads.length; i++)` and unconditionally evaluates:
    ```js
    valueConversion(gamepads[i].buttons[6].value, gamepads[i].buttons[7].value)
    ```
-   At `i = 0` (the 0-button UPS), `buttons[6]` is `undefined`. Reading `.value` throws `TypeError: Cannot read properties of undefined (reading 'value')` inside an `async` function **before** the loop reaches `i = 1` (the KK3 Max) and **before** `rAF(scangamepads)` reschedules the polling loop.
+   At `i = 0` (any 0-button HID device), `buttons[6]` is `undefined`. Reading `.value` throws `TypeError: Cannot read properties of undefined (reading 'value')` inside an `async` function **before** the loop reaches later slots and **before** `rAF(scangamepads)` reschedules polling.
 2. **Single-device index-0 assumption (`scangamepads`):** When `connectedGamepads.size === 1`, it executes `gamepads.filter(g => g !== null).find(g => g.connected)`, latching onto the first non-null slot regardless of button count, rumble capability, or VID/PID.
-3. **Console blackout:** The final statement of `gamepadSetting.js` overwrites every method on `window.console` with a no-op function, hiding the crash in DevTools.
+3. **Console blackout:** The final statement of `gamepadSetting.js` overwrites every method on `window.console` with a no-op function, hiding the exception in browser DevTools.
 
-**Safe Enumeration Requirements for Local Replacement:**
+**Safe Enumeration Requirements for Local Implementations:**
 - Never hardcode slot/index `0`.
-- Explicitly ignore `VID_0764&PID_0601` (and any device lacking standard gamepad buttons/triggers or rumble actuators).
-- Probe candidate XInput gamepads with the non-destructive version query and verify the returned model byte (`LT == 0x39` for KK3 Max) before targeting.
+- Filter out known non-gamepad HID power/UPS vendors and any device lacking standard gamepad buttons, analog triggers, or rumble actuators.
+- Probe every eligible gamepad candidate with the non-destructive version handshake and verify the returned model byte (`LT == 0x39` for KK3 Max) before targeting.
 
 ---
 

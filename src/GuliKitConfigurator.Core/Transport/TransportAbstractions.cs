@@ -10,7 +10,8 @@ public sealed record GamepadCandidateInfo(
     string? DevicePath,
     bool SupportsRumble,
     bool IsFilteredOut = false,
-    string? FilterReason = null)
+    string? FilterReason = null,
+    bool? IsWireless = null)
 {
     public string VidPidFormatted =>
         VendorId.HasValue && ProductId.HasValue
@@ -35,20 +36,20 @@ public interface IGamepadBackend
 
 public static class DeviceFilterRules
 {
-    public const ushort CyberPowerVendorId = 0x0764;
-    public const ushort CyberPowerCp1500ProductId = 0x0601;
+    // USB HID vendors whose power/UPS devices frequently enumerate as 0-button gamepads on desktop OSes.
+    private static readonly Dictionary<ushort, string> BlockedPowerVendors = new()
+    {
+        [0x0764] = "CyberPower Systems UPS",
+        [0x051D] = "APC UPS",
+        [0x0463] = "Eaton / MGE UPS",
+        [0x09AE] = "Tripp Lite UPS"
+    };
 
     public static bool IsBlockedDevice(ushort? vendorId, ushort? productId, out string? reason)
     {
-        if (vendorId == CyberPowerVendorId && productId == CyberPowerCp1500ProductId)
+        if (vendorId.HasValue && BlockedPowerVendors.TryGetValue(vendorId.Value, out var label))
         {
-            reason = "Blocked non-gamepad HID: CyberPower UPS CP1500AVRLCD3 (0764:0601, 0-button gamepad spoof)";
-            return true;
-        }
-
-        if (vendorId == CyberPowerVendorId)
-        {
-            reason = $"Blocked non-gamepad HID: CyberPower Systems UPS ({vendorId:X4}:{productId ?? 0:X4})";
+            reason = $"Blocked non-gamepad HID ({label}, {vendorId.Value:X4}:{productId ?? 0:X4})";
             return true;
         }
 

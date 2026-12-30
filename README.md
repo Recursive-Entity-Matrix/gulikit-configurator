@@ -1,50 +1,100 @@
-# GuliKit KK3 Max Local Configurator
+# GuliKit KK3 Max Configurator
 
-Clean, local, zero-Electron cross-platform CLI + Avalonia GUI replacement for `setup.gulikit.com`, built for the **GuliKit KK3 Max (`NS39`)**.
+[![CI](https://github.com/NostraThomas99/gulikit-kk3-configurator/actions/workflows/ci.yaml/badge.svg)](https://github.com/NostraThomas99/gulikit-kk3-configurator/actions/workflows/ci.yaml)
+[![Release](https://img.shields.io/github/v/release/NostraThomas99/gulikit-kk3-configurator)](https://github.com/NostraThomas99/gulikit-kk3-configurator/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-ea4aaa?logo=githubsponsors)](https://github.com/sponsors/NostraThomas99)
 
-See [`PROTOCOL.md`](./PROTOCOL.md) for the complete reverse-engineered wire specification.
+A fast, offline, cross-platform CLI and Avalonia desktop configurator for the **GuliKit KK3 Max (`NS39`)** on **Windows** and **Linux** — built as a clean local replacement for `setup.gulikit.com`.
 
-## Highlights
+> **Why build a local tool?**
+> GuliKit's official web configurator relies on the browser Gamepad API and assumes your controller sits cleanly at index `0`. On machines with USB UPS units, foot pedals, or other non-gamepad HID peripherals that enumerate as 0-button gamepads, `setup.gulikit.com` crashes silently before it ever reaches the controller. This tool talks directly to native OS gamepad APIs, filters out non-gamepad HID devices, verifies every candidate with a non-destructive GuliKit handshake, and runs completely offline.
 
-- **No index-0 bug / UPS crash:** Explicitly blocks `0764:0601` (CyberPower UPS 0-button HID spoof) and verifies every candidate gamepad with a non-destructive GuliKit handshake before targeting.
-- **Zero external native binaries on Windows & Linux:**
-  - **Windows:** Native `xinput1_4.dll` (`XInputGetState`/`XInputSetState`) + RawInput VID:PID filtering.
-  - **Linux:** Native `/dev/input/event*` `evdev` + `FF_RUMBLE` ioctls (normalizes both `xpad` `0..255` and `xpadneo` `0..1023` trigger ranges, auto-calibrates `Scale255` vs `Scale100` rumble encoding).
-  - **macOS (stretch-goal hook):** Plug an SDL3 `IGamepadBackend` implementation into `GamepadBackendFactory.RegisterCustomBackend(...)`.
-- **1-command / 1-click low-battery rumble fix:** Restores vibration after the KK3 Max's low-battery NVRAM shutoff quirk (`0x07 -> 0x04`) in ~0.6 s.
-- **Full KK3 Max (`NS39`) feature coverage:** Maglev/HD/Rotor vibration modes & intensity, stick sensitivity (`50%/100%/150%`) & zero-deadzone mode, D-Pad `4/8-way`, ABXY `PC/Switch` swap, `G1`–`G4` rear paddles, `A/B/X/Y/RB/RT` turbo, `LB/LT` PC gyro aim assist, all 8 Star-Ring & Logo RGB color banks, JSON profile export/import, and factory reset.
+## Features
 
-## Quick Start (CLI)
+- **Safe Multi-Device Enumeration:** Never assumes slot `0`. Filters out common UPS / non-gamepad HID devices and probes each real gamepad to verify the controller model and firmware before sending commands.
+- **Zero External Native Dependencies (Windows & Linux):**
+  - **Windows:** Native `xinput1_4.dll` (`XInputGetState` / `XInputSetState`) + Win32 RawInput VID:PID filtering.
+  - **Linux:** Native `/dev/input/event*` `evdev` + `FF_RUMBLE` ioctls (normalizes both `xpad` `0..255` and `xpadneo` `0..1023` trigger ranges, auto-detects `Scale255` vs. `Scale100` rumble scaling).
+  - **macOS (Planned):** Clean `IGamepadBackend` / `GamepadBackendFactory.RegisterCustomBackend(...)` seam for a future SDL3 backend.
+- **One-Command / One-Click Rumble Restore:** Instantly re-enables vibration (`~620 ms` blind write, no trigger hijack) after the KK3 Max's low-battery firmware quirk latches vibration off.
+- **Full KK3 Max (`NS39`) Configuration:**
+  - Vibration actuator mode (`Maglev`, `HD Rumble`, `Rotor`) and intensity (`Off`, `Weak`, `Medium`, `Strong`)
+  - Hall-effect stick sensitivity (`50%`, `100%`, `150%`) per stick and zero-deadzone toggle
+  - D-Pad `4-way` / `8-way` gate and `PC (Xbox)` / `Nintendo Switch` ABXY swap
+  - Rear metal paddle remapping (`G1`, `G2`, `G3`, `G4` across all 17 supported button targets)
+  - Per-button Rapid-Fire / Turbo (`A`, `B`, `X`, `Y`, `R`, `ZR`: `Off`, `Semi-Auto`, `Full-Auto`)
+  - PC Gyro Motion Aim Assist (`L` and `ZL` triggers: `Off`, `Low`, `Medium`, `High`)
+  - Star-Ring lighting modes & full RGB color pickers for all 6 sensitivity tiers plus both Logo LED color banks
+  - JSON profile export/import and confirmed factory reset
+- **Documented Wire Protocol:** Full reverse-engineered specification in [`PROTOCOL.md`](./PROTOCOL.md).
 
-```powershell
-# Build release binaries
+## Installation
+
+### Pre-Built Binaries (Recommended)
+
+Download the latest archive for your platform from [**GitHub Releases**](https://github.com/NostraThomas99/gulikit-kk3-configurator/releases/latest):
+
+- **Windows (`win-x64`):** `gulikit-configurator-<version>-win-x64.zip` — contains self-contained `gulikit.exe` (CLI) and `gulikit-gui.exe` (Avalonia GUI). No .NET runtime install required.
+- **Linux (`linux-x64`):** `gulikit-configurator-<version>-linux-x64.tar.gz` — contains self-contained `gulikit` (CLI) and `gulikit-gui` (Avalonia GUI).
+
+### Build from Source
+
+Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+
+```bash
+git clone https://github.com/NostraThomas99/gulikit-kk3-configurator.git
+cd gulikit-kk3-configurator
 dotnet build -c Release
-
-# Scan connected gamepads (--all shows filtered non-gamepads like CyberPower UPS)
-dotnet run --project src/GuliKitConfigurator.Cli -c Release -- list --all
-
-# Read all current settings non-destructively
-dotnet run --project src/GuliKitConfigurator.Cli -c Release -- read
-
-# Quick fix: re-enable rumble after low-battery drop
-dotnet run --project src/GuliKitConfigurator.Cli -c Release -- fix-rumble --level medium --verify
-
-# Atomically modify one or more settings
-dotnet run --project src/GuliKitConfigurator.Cli -c Release -- set --g1 a --g3 rb --deadzone on --rumble-mode maglev --verify
-
-# Export / import JSON profiles
-dotnet run --project src/GuliKitConfigurator.Cli -c Release -- export my-profile.json
-dotnet run --project src/GuliKitConfigurator.Cli -c Release -- import my-profile.json --verify
+dotnet test -c Release
 ```
 
-## Launching the Avalonia Desktop GUI
+## Usage
 
-```powershell
+### Desktop GUI
+
+Launch `gulikit-gui.exe` (Windows) or `./gulikit-gui` (Linux) — or from source:
+
+```bash
 dotnet run --project src/GuliKitConfigurator.Gui -c Release
-# Or directly:
-.\src\GuliKitConfigurator.Gui\bin\Release\net10.0\gulikit-gui.exe
 ```
 
-## Linux Permissions Note
+### CLI
 
-On Linux, `/dev/input/event*` force-feedback writes require read/write access to the controller's event node (typically granted automatically to the active seat via `uaccess`, or by adding your user to the `input` group).
+```bash
+# Scan connected gamepads (--all also lists filtered non-gamepad HID devices)
+gulikit list --all
+
+# Query model, firmware version, and connection info non-destructively
+gulikit info
+
+# Read all current settings from the controller
+gulikit read
+
+# Quick fix: re-enable rumble after low-battery shutoff (~0.6s)
+gulikit fix-rumble --level medium --verify
+
+# Change one or more settings atomically
+gulikit set --g1 a --g3 rb --deadzone on --rumble-mode maglev --verify
+
+# Export / import profiles as JSON
+gulikit export my-profile.json
+gulikit import my-profile.json --verify
+
+# Factory reset all controller settings
+gulikit factory-reset --confirm
+```
+
+## Platform Notes
+
+- **Controller Mode:** Connect the KK3 Max in **Windows / XInput** mode (wired USB, 2.4G Hyperlink dongle, or XInput Bluetooth).
+- **Linux Permissions:** Writing force-feedback packets to `/dev/input/event*` requires read/write access to the controller's event node. Most modern distros grant this automatically to the active desktop session via `uaccess`; if you see `EACCES`, add your user to the `input` group (`sudo usermod -aG input $USER`) or add a udev rule with `TAG+="uaccess"`.
+- **Firmware Version Reporting:** Version numbers are decoded directly from the byte reported by the controller using the exact formula in `setup.gulikit.com` (`(rt & 0x7F) / 10`). Use `gulikit info` to inspect the raw wire byte if needed.
+
+## Support
+
+If this tool saved you a headache (or rescued your controller's rumble), you can support development via [GitHub Sponsors](https://github.com/sponsors/NostraThomas99).
+
+## License
+
+MIT — see [`LICENSE`](./LICENSE).
