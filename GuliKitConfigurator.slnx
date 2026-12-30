@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/GuliKitConfigurator.Cli/GuliKitConfigurator.Cli.csproj" />
+    <Project Path="src/GuliKitConfigurator.Core/GuliKitConfigurator.Core.csproj" />
+    <Project Path="src/GuliKitConfigurator.Gui/GuliKitConfigurator.Gui.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/GuliKitConfigurator.Tests/GuliKitConfigurator.Tests.csproj" />
+  </Folder>
+</Solution>

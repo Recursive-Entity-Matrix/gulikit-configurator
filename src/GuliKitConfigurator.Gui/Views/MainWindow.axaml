@@ -1,0 +1,398 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:GuliKitConfigurator.Gui.ViewModels"
+        x:Class="GuliKitConfigurator.Gui.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="GuliKit KK3 Max Local Configurator"
+        Width="980"
+        Height="760"
+        MinWidth="840"
+        MinHeight="640"
+        Background="#12141A">
+
+  <Window.Styles>
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="#1B1F29" />
+      <Setter Property="BorderBrush" Value="#2C3242" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="16" />
+    </Style>
+    <Style Selector="TextBlock.section-title">
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="#F0F3FA" />
+      <Setter Property="Margin" Value="0,0,0,10" />
+    </Style>
+    <Style Selector="TextBlock.field-label">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="#C4CBD9" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+  </Window.Styles>
+
+  <Grid RowDefinitions="Auto,*,Auto" Margin="16" RowSpacing="12">
+
+    <!-- Top Device & Quick-Action Bar -->
+    <Border Grid.Row="0" Classes="card">
+      <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <TextBlock Text="GuliKit KK3 Max Configurator" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center" />
+            <Border Background="#263147" CornerRadius="4" Padding="8,3" VerticalAlignment="Center">
+              <TextBlock Text="{Binding ConnectedBadgeText}" FontSize="12" Foreground="#89B4FA" />
+            </Border>
+          </StackPanel>
+
+          <!-- 1-Click Low-Battery Rumble Restore -->
+          <Border Grid.Column="1" Background="#252033" BorderBrush="#523E7C" BorderThickness="1" CornerRadius="6" Padding="8,4">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <TextBlock Text="Low-Battery Quirk:" FontSize="12" Foreground="#CBA6F7" VerticalAlignment="Center" />
+              <ComboBox ItemsSource="{Binding QuickRumbleRestoreOptions}"
+                        SelectedItem="{Binding QuickRumbleTarget}"
+                        Width="105" />
+              <Button Content="⚡ Re-Enable Rumble"
+                      Command="{Binding QuickFixRumbleCommand}"
+                      Background="#6C4AB6"
+                      Foreground="White"
+                      FontWeight="SemiBold" />
+            </StackPanel>
+          </Border>
+        </Grid>
+
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
+          <ComboBox Grid.Column="0"
+                    ItemsSource="{Binding Devices}"
+                    SelectedItem="{Binding SelectedDevice}"
+                    HorizontalAlignment="Stretch"
+                    PlaceholderText="No controller scanned yet — click Scan Devices" />
+          <Button Grid.Column="1" Content="Scan Devices" Command="{Binding ScanDevicesCommand}" />
+          <Button Grid.Column="2" Content="Read Controller" Command="{Binding ReadSettingsCommand}" />
+          <Button Grid.Column="3"
+                  Content="Apply Modified"
+                  Command="{Binding ApplyModifiedCommand}"
+                  Background="#1E66F5"
+                  Foreground="White"
+                  FontWeight="SemiBold" />
+          <Button Grid.Column="4" Content="Write Full Profile" Command="{Binding WriteFullCommand}" />
+        </Grid>
+
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Text="{Binding FilteredDevicesSummary}" FontSize="11.5" Foreground="#7F8799" />
+          <TextBlock Grid.Column="1" Text="{Binding PendingChangesSummary}" FontSize="12" Foreground="#A6E3A1" FontWeight="Medium" />
+        </Grid>
+      </StackPanel>
+    </Border>
+
+    <!-- Main Settings Tabs -->
+    <TabControl Grid.Row="1" Padding="4,10,4,4">
+
+      <!-- TAB 1: Vibration, Sticks & Layout -->
+      <TabItem Header="Vibration, Sticks &amp; Layout">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="12" Margin="2">
+
+            <Border Classes="card">
+              <StackPanel Spacing="10">
+                <TextBlock Classes="section-title" Text="Maglev Haptics &amp; Vibration" />
+                <Grid ColumnDefinitions="210,*,24,210,*" RowDefinitions="Auto">
+                  <TextBlock Grid.Column="0" Classes="field-label" Text="Actuator Mode (0x06)" />
+                  <ComboBox Grid.Column="1"
+                            ItemsSource="{Binding VibrationModeOptions}"
+                            SelectedItem="{Binding SelectedVibrationMode}"
+                            HorizontalAlignment="Stretch" />
+
+                  <TextBlock Grid.Column="3" Classes="field-label" Text="Vibration Intensity (0x07)" />
+                  <ComboBox Grid.Column="4"
+                            ItemsSource="{Binding VibrationLevelOptions}"
+                            SelectedItem="{Binding SelectedVibrationLevel}"
+                            HorizontalAlignment="Stretch" />
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <Border Classes="card">
+              <StackPanel Spacing="12">
+                <TextBlock Classes="section-title" Text="Hall-Effect Joysticks (0x04)" />
+                <Grid ColumnDefinitions="210,*,24,210,*" RowDefinitions="Auto,Auto" RowSpacing="12">
+                  <TextBlock Grid.Row="0" Grid.Column="0" Classes="field-label" Text="Left Stick Sensitivity" />
+                  <ComboBox Grid.Row="0" Grid.Column="1"
+                            ItemsSource="{Binding StickSensitivityOptions}"
+                            SelectedItem="{Binding SelectedLeftSens}"
+                            HorizontalAlignment="Stretch" />
+
+                  <TextBlock Grid.Row="0" Grid.Column="3" Classes="field-label" Text="Right Stick Sensitivity" />
+                  <ComboBox Grid.Row="0" Grid.Column="4"
+                            ItemsSource="{Binding StickSensitivityOptions}"
+                            SelectedItem="{Binding SelectedRightSens}"
+                            HorizontalAlignment="Stretch" />
+
+                  <TextBlock Grid.Row="1" Grid.Column="0" Classes="field-label" Text="Center Deadzone" />
+                  <ToggleSwitch Grid.Row="1" Grid.Column="1"
+                                IsChecked="{Binding StickDeadzoneOn}"
+                                OnContent="Standard Deadzone (On)"
+                                OffContent="Zero-Deadzone Mode (Off)" />
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <Border Classes="card">
+              <StackPanel Spacing="10">
+                <TextBlock Classes="section-title" Text="D-Pad Gate &amp; Face Button Layout" />
+                <Grid ColumnDefinitions="210,*,24,210,*">
+                  <TextBlock Grid.Column="0" Classes="field-label" Text="D-Pad Directions (0x08)" />
+                  <ComboBox Grid.Column="1"
+                            ItemsSource="{Binding DpadModeOptions}"
+                            SelectedItem="{Binding SelectedDpadMode}"
+                            HorizontalAlignment="Stretch" />
+
+                  <TextBlock Grid.Column="3" Classes="field-label" Text="ABXY Face Layout (0x09)" />
+                  <ComboBox Grid.Column="4"
+                            ItemsSource="{Binding AbxyLayoutOptions}"
+                            SelectedItem="{Binding SelectedAbxyLayout}"
+                            HorizontalAlignment="Stretch" />
+                </Grid>
+              </StackPanel>
+            </Border>
+
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- TAB 2: Back Paddles (G1-G4) -->
+      <TabItem Header="Back Paddles (G1–G4)">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="12" Margin="2">
+            <Border Classes="card">
+              <StackPanel Spacing="14">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="section-title" Text="Rear Metal Paddles Remapping" Margin="0" />
+                    <TextBlock Text="Physical rear view layout: G1/G2 on left grip, G3/G4 on right grip (wire registers 0x0A, 0x0B, 0x0D, 0x0C)."
+                               FontSize="12" Foreground="#8A93A6" />
+                  </StackPanel>
+                  <Button Grid.Column="1" Content="Unmap All Paddles" Command="{Binding ClearAllPaddlesCommand}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,24,*" RowDefinitions="Auto,Auto" RowSpacing="16">
+                  <!-- G1 Left Top -->
+                  <Border Grid.Row="0" Grid.Column="0" Background="#151821" BorderBrush="#2A3040" BorderThickness="1" CornerRadius="6" Padding="14">
+                    <StackPanel Spacing="8">
+                      <TextBlock Text="G1 — Left Top Paddle (0x0A)" FontWeight="SemiBold" Foreground="#89B4FA" />
+                      <ComboBox ItemsSource="{Binding PaddleTargetOptions}"
+                                SelectedItem="{Binding SelectedG1}"
+                                HorizontalAlignment="Stretch" />
+                    </StackPanel>
+                  </Border>
+
+                  <!-- G3 Right Top -->
+                  <Border Grid.Row="0" Grid.Column="2" Background="#151821" BorderBrush="#2A3040" BorderThickness="1" CornerRadius="6" Padding="14">
+                    <StackPanel Spacing="8">
+                      <TextBlock Text="G3 — Right Top Paddle (0x0D)" FontWeight="SemiBold" Foreground="#89B4FA" />
+                      <ComboBox ItemsSource="{Binding PaddleTargetOptions}"
+                                SelectedItem="{Binding SelectedG3}"
+                                HorizontalAlignment="Stretch" />
+                    </StackPanel>
+                  </Border>
+
+                  <!-- G2 Left Bottom -->
+                  <Border Grid.Row="1" Grid.Column="0" Background="#151821" BorderBrush="#2A3040" BorderThickness="1" CornerRadius="6" Padding="14">
+                    <StackPanel Spacing="8">
+                      <TextBlock Text="G2 — Left Bottom Paddle (0x0B)" FontWeight="SemiBold" Foreground="#94E2D5" />
+                      <ComboBox ItemsSource="{Binding PaddleTargetOptions}"
+                                SelectedItem="{Binding SelectedG2}"
+                                HorizontalAlignment="Stretch" />
+                    </StackPanel>
+                  </Border>
+
+                  <!-- G4 Right Bottom -->
+                  <Border Grid.Row="1" Grid.Column="2" Background="#151821" BorderBrush="#2A3040" BorderThickness="1" CornerRadius="6" Padding="14">
+                    <StackPanel Spacing="8">
+                      <TextBlock Text="G4 — Right Bottom Paddle (0x0C)" FontWeight="SemiBold" Foreground="#94E2D5" />
+                      <ComboBox ItemsSource="{Binding PaddleTargetOptions}"
+                                SelectedItem="{Binding SelectedG4}"
+                                HorizontalAlignment="Stretch" />
+                    </StackPanel>
+                  </Border>
+                </Grid>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- TAB 3: Turbo & Motion Aim Assist -->
+      <TabItem Header="Turbo &amp; Motion Aim">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="12" Margin="2">
+
+            <Border Classes="card">
+              <StackPanel Spacing="12">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Classes="section-title" Text="Rapid-Fire / Turbo (0x01, 0x02)" Margin="0" />
+                  <Button Grid.Column="1" Content="Disable All Turbo" Command="{Binding ClearAllTurboCommand}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="160,*,24,160,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="12">
+                  <TextBlock Grid.Row="0" Grid.Column="0" Classes="field-label" Text="Button A" />
+                  <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding TurboModeOptions}" SelectedItem="{Binding SelectedTurboA}" HorizontalAlignment="Stretch" />
+
+                  <TextBlock Grid.Row="0" Grid.Column="3" Classes="field-label" Text="Button B" />
+                  <ComboBox Grid.Row="0" Grid.Column="4" ItemsSource="{Binding TurboModeOptions}" SelectedItem="{Binding SelectedTurboB}" HorizontalAlignment="Stretch" />
+
+                  <TextBlock Grid.Row="1" Grid.Column="0" Classes="field-label" Text="Button X" />
+                  <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding TurboModeOptions}" SelectedItem="{Binding SelectedTurboX}" HorizontalAlignment="Stretch" />
+
+                  <TextBlock Grid.Row="1" Grid.Column="3" Classes="field-label" Text="Button Y" />
+                  <ComboBox Grid.Row="1" Grid.Column="4" ItemsSource="{Binding TurboModeOptions}" SelectedItem="{Binding SelectedTurboY}" HorizontalAlignment="Stretch" />
+
+                  <TextBlock Grid.Row="2" Grid.Column="0" Classes="field-label" Text="R Bumper (RB / R1)" />
+                  <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding TurboModeOptions}" SelectedItem="{Binding SelectedTurboR}" HorizontalAlignment="Stretch" />
+
+                  <TextBlock Grid.Row="2" Grid.Column="3" Classes="field-label" Text="ZR Trigger (RT / R2)" />
+                  <ComboBox Grid.Row="2" Grid.Column="4" ItemsSource="{Binding TurboModeOptions}" SelectedItem="{Binding SelectedTurboZR}" HorizontalAlignment="Stretch" />
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <Border Classes="card">
+              <StackPanel Spacing="12">
+                <TextBlock Classes="section-title" Text="PC Gyro Motion Aim Assist (0x03)" />
+                <TextBlock Text="Translates controller gyro motion into right-stick micro-aim while holding L (LB) or ZL (LT)."
+                           FontSize="12" Foreground="#8A93A6" />
+                <Grid ColumnDefinitions="160,*,24,160,*">
+                  <TextBlock Grid.Column="0" Classes="field-label" Text="Hold L (LB / L1)" />
+                  <ComboBox Grid.Column="1" ItemsSource="{Binding MotionAimOptions}" SelectedItem="{Binding SelectedAimL}" HorizontalAlignment="Stretch" />
+
+                  <TextBlock Grid.Column="3" Classes="field-label" Text="Hold ZL (LT / L2)" />
+                  <ComboBox Grid.Column="4" ItemsSource="{Binding MotionAimOptions}" SelectedItem="{Binding SelectedAimZL}" HorizontalAlignment="Stretch" />
+                </Grid>
+              </StackPanel>
+            </Border>
+
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- TAB 4: RGB Lighting & Profiles -->
+      <TabItem Header="RGB Lighting &amp; Profiles">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="12" Margin="2">
+
+            <Border Classes="card">
+              <StackPanel Spacing="12">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Classes="section-title" Text="Star-Ring &amp; Status Logo RGB (0x05, 0x0E, 0x18..0x4F)" Margin="0" />
+                  <Button Grid.Column="1" Content="Reset Default Colors" Command="{Binding ResetDefaultColorsCommand}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="200,*,24,200,*">
+                  <TextBlock Grid.Column="0" Classes="field-label" Text="Star-Ring Effect Mode" />
+                  <ComboBox Grid.Column="1" ItemsSource="{Binding StarRingModeOptions}" SelectedItem="{Binding SelectedRingMode}" HorizontalAlignment="Stretch" />
+
+                  <TextBlock Grid.Column="3" Classes="field-label" Text="Logo Preview / Active Bank" />
+                  <ComboBox Grid.Column="4" ItemsSource="{Binding LogoBankOptions}" SelectedItem="{Binding SelectedLogoBank}" HorizontalAlignment="Stretch" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,24,*" RowDefinitions="Auto,Auto" RowSpacing="12">
+                  <!-- Left Stick Ring Colors -->
+                  <Border Grid.Row="0" Grid.Column="0" Background="#151821" CornerRadius="6" Padding="12">
+                    <StackPanel Spacing="8">
+                      <TextBlock Text="Left Stick Ring Colors (by Sensitivity Tier)" FontWeight="SemiBold" Foreground="#CDD6F4" />
+                      <Grid ColumnDefinitions="130,Auto,8,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Classes="field-label" Text="50% Sensitivity" />
+                        <ColorPicker Grid.Row="0" Grid.Column="1" Color="{Binding LeftRing50Color, Mode=TwoWay}" />
+                        <TextBox Grid.Row="0" Grid.Column="3" Text="{Binding LeftRing50Hex, Mode=TwoWay}" MaxLength="7" />
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Classes="field-label" Text="100% Sensitivity" />
+                        <ColorPicker Grid.Row="1" Grid.Column="1" Color="{Binding LeftRing100Color, Mode=TwoWay}" />
+                        <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding LeftRing100Hex, Mode=TwoWay}" MaxLength="7" />
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Classes="field-label" Text="150% Sensitivity" />
+                        <ColorPicker Grid.Row="2" Grid.Column="1" Color="{Binding LeftRing150Color, Mode=TwoWay}" />
+                        <TextBox Grid.Row="2" Grid.Column="3" Text="{Binding LeftRing150Hex, Mode=TwoWay}" MaxLength="7" />
+                      </Grid>
+                    </StackPanel>
+                  </Border>
+
+                  <!-- Right Stick Ring Colors -->
+                  <Border Grid.Row="0" Grid.Column="2" Background="#151821" CornerRadius="6" Padding="12">
+                    <StackPanel Spacing="8">
+                      <TextBlock Text="Right Stick Ring Colors (by Sensitivity Tier)" FontWeight="SemiBold" Foreground="#CDD6F4" />
+                      <Grid ColumnDefinitions="130,Auto,8,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Classes="field-label" Text="50% Sensitivity" />
+                        <ColorPicker Grid.Row="0" Grid.Column="1" Color="{Binding RightRing50Color, Mode=TwoWay}" />
+                        <TextBox Grid.Row="0" Grid.Column="3" Text="{Binding RightRing50Hex, Mode=TwoWay}" MaxLength="7" />
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Classes="field-label" Text="100% Sensitivity" />
+                        <ColorPicker Grid.Row="1" Grid.Column="1" Color="{Binding RightRing100Color, Mode=TwoWay}" />
+                        <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding RightRing100Hex, Mode=TwoWay}" MaxLength="7" />
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Classes="field-label" Text="150% Sensitivity" />
+                        <ColorPicker Grid.Row="2" Grid.Column="1" Color="{Binding RightRing150Color, Mode=TwoWay}" />
+                        <TextBox Grid.Row="2" Grid.Column="3" Text="{Binding RightRing150Hex, Mode=TwoWay}" MaxLength="7" />
+                      </Grid>
+                    </StackPanel>
+                  </Border>
+
+                  <!-- Logo LED Colors -->
+                  <Border Grid.Row="1" Grid.Column="0" Background="#151821" CornerRadius="6" Padding="12">
+                    <StackPanel Spacing="8">
+                      <TextBlock Text="Top Logo / Status LED Colors" FontWeight="SemiBold" Foreground="#CDD6F4" />
+                      <Grid ColumnDefinitions="130,Auto,8,*" RowDefinitions="Auto,Auto" RowSpacing="8">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Classes="field-label" Text="Default State" />
+                        <ColorPicker Grid.Row="0" Grid.Column="1" Color="{Binding LogoDefaultColor, Mode=TwoWay}" />
+                        <TextBox Grid.Row="0" Grid.Column="3" Text="{Binding LogoDefaultHex, Mode=TwoWay}" MaxLength="7" />
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Classes="field-label" Text="Special Active" />
+                        <ColorPicker Grid.Row="1" Grid.Column="1" Color="{Binding LogoSpecialColor, Mode=TwoWay}" />
+                        <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding LogoSpecialHex, Mode=TwoWay}" MaxLength="7" />
+                      </Grid>
+                    </StackPanel>
+                  </Border>
+
+                  <!-- Profiles & Factory Reset -->
+                  <Border Grid.Row="1" Grid.Column="2" Background="#151821" CornerRadius="6" Padding="12">
+                    <StackPanel Spacing="10">
+                      <TextBlock Text="JSON Profiles &amp; Maintenance" FontWeight="SemiBold" Foreground="#CDD6F4" />
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="Export Profile JSON..." Click="OnExportProfileClick" />
+                        <Button Content="Import Profile JSON..." Click="OnImportProfileClick" />
+                      </StackPanel>
+                      <Button Content="{Binding FactoryResetButtonLabel}"
+                              Command="{Binding FactoryResetCommand}"
+                              Background="#5A1E28"
+                              Foreground="#F38BA8" />
+                    </StackPanel>
+                  </Border>
+                </Grid>
+
+              </StackPanel>
+            </Border>
+
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- TAB 5: Protocol Trace Log -->
+      <TabItem Header="Activity Log">
+        <Border Classes="card">
+          <ListBox ItemsSource="{Binding ActivityLog}"
+                   Background="#111319"
+                   FontFamily="Consolas, Monospace"
+                   FontSize="12" />
+        </Border>
+      </TabItem>
+
+    </TabControl>
+
+    <!-- Footer Status Bar -->
+    <Border Grid.Row="2" Background="#1B1F29" BorderBrush="#2C3242" BorderThickness="1" CornerRadius="6" Padding="12,8">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Text="{Binding StatusMessage}" Foreground="#E0E6F5" FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <ProgressBar Grid.Column="1" Width="110" IsIndeterminate="True" IsVisible="{Binding IsBusy}" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+
+  </Grid>
+</Window>
