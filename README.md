@@ -1,9 +1,10 @@
 # GuliKit KK3 Max Configurator
 
-[![CI](https://github.com/NostraThomas99/gulikit-kk3-configurator/actions/workflows/ci.yaml/badge.svg)](https://github.com/NostraThomas99/gulikit-kk3-configurator/actions/workflows/ci.yaml)
-[![Release](https://img.shields.io/github/v/release/NostraThomas99/gulikit-kk3-configurator)](https://github.com/NostraThomas99/gulikit-kk3-configurator/releases/latest)
+[![CI](https://github.com/Recursive-Entity-Matrix/gulikit-kk3-configurator/actions/workflows/ci.yaml/badge.svg)](https://github.com/Recursive-Entity-Matrix/gulikit-kk3-configurator/actions/workflows/ci.yaml)
+[![Release](https://img.shields.io/github/v/release/Recursive-Entity-Matrix/gulikit-kk3-configurator)](https://github.com/Recursive-Entity-Matrix/gulikit-kk3-configurator/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-ea4aaa?logo=githubsponsors)](https://github.com/sponsors/NostraThomas99)
+[![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-ea4aaa?logo=githubsponsors)](https://github.com/sponsors/Recursive-Entity-Matrix)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-Support-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/recursive9entity9matrix)
 
 A fast, offline, cross-platform CLI and Avalonia desktop configurator for the **GuliKit KK3 Max (`NS39`)** on **Windows** and **Linux** — built as a clean local replacement for `setup.gulikit.com`.
 
@@ -33,7 +34,7 @@ A fast, offline, cross-platform CLI and Avalonia desktop configurator for the **
 
 ### Pre-Built Binaries (Recommended)
 
-Download the latest archive for your platform from [**GitHub Releases**](https://github.com/NostraThomas99/gulikit-kk3-configurator/releases/latest):
+Download the latest archive for your platform from [**GitHub Releases**](https://github.com/Recursive-Entity-Matrix/gulikit-kk3-configurator/releases/latest):
 
 - **Windows (`win-x64`):** `gulikit-configurator-<version>-win-x64.zip` — contains self-contained `gulikit.exe` (CLI) and `gulikit-gui.exe` (Avalonia GUI). No .NET runtime install required.
 - **Linux (`linux-x64`):** `gulikit-configurator-<version>-linux-x64.tar.gz` — contains self-contained `gulikit` (CLI) and `gulikit-gui` (Avalonia GUI).
@@ -43,7 +44,7 @@ Download the latest archive for your platform from [**GitHub Releases**](https:/
 Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 
 ```bash
-git clone https://github.com/NostraThomas99/gulikit-kk3-configurator.git
+git clone https://github.com/Recursive-Entity-Matrix/gulikit-kk3-configurator.git
 cd gulikit-kk3-configurator
 dotnet build -c Release
 dotnet test -c Release
@@ -93,7 +94,7 @@ gulikit factory-reset --confirm
 
 ## Support
 
-If this tool saved you a headache (or rescued your controller's rumble), you can support development via [GitHub Sponsors](https://github.com/sponsors/NostraThomas99).
+If this tool saved you a headache (or rescued your controller's rumble), you can support development via [GitHub Sponsors](https://github.com/sponsors/Recursive-Entity-Matrix) or [Ko-fi](https://ko-fi.com/recursive9entity9matrix).
 
 ## License
 
