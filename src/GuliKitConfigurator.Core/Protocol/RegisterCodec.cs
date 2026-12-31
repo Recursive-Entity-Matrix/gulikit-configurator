@@ -35,9 +35,12 @@ public static class RegisterCodec
             return (ushort)(protocolByte * 257);
         }
 
-        // Direct Bluetooth HID 0..100% drivers. Match setup.gulikit.com's (b / 100.0 + 0.005) bias.
-        double normalized = (protocolByte / 100.0) + 0.005;
-        return (ushort)Math.Clamp((int)Math.Round(normalized * 65535.0), 0, 65535);
+        // Direct Bluetooth HID 0..100% drivers:
+        // - Linux hid-microsoft & Chromium truncate: (u16 * 100) / 65535
+        // - Linux xpadneo rounds:                    (u16 * 100 + 32767) / 65535
+        // A +0.25% (+16384/100) midpoint bias lands squarely inside [ceil(655.35*b), floor(655.35*b + 327.67)],
+        // reconstructing exact byte b for every b in 0..99 across both truncating and rounding drivers.
+        return (ushort)((protocolByte * 65535 + 16384) / 100);
     }
 
     public static ushort EncodeMotorSpeed(byte protocolByte, ConnectionTransport transport) =>

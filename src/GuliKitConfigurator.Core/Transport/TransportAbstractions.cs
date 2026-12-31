@@ -22,6 +22,7 @@ public sealed record GamepadCandidateInfo(
 public interface IGamepadConnection : IDisposable
 {
     GamepadCandidateInfo Info { get; }
+    int PostOpenSettleMs => 0;
     (byte LeftTrigger, byte RightTrigger) ReadTriggers();
     void SetRumble(ushort leftStrong, ushort rightWeak);
 }
@@ -50,6 +51,13 @@ public static class DeviceFilterRules
         if (vendorId.HasValue && BlockedPowerVendors.TryGetValue(vendorId.Value, out var label))
         {
             reason = $"Blocked non-gamepad HID ({label}, {vendorId.Value:X4}:{productId ?? 0:X4})";
+            return true;
+        }
+
+        // Steam Input's virtual uinput repeater pad forwards rumble to physical pads while remapping/deadzoning triggers.
+        if (vendorId == 0x28DE && productId == 0x11FF)
+        {
+            reason = "Skipped virtual remapper gamepad (Valve Steam Virtual Gamepad, 28DE:11FF)";
             return true;
         }
 

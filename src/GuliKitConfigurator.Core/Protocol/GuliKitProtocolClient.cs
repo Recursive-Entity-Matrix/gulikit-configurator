@@ -238,6 +238,8 @@ public sealed class GuliKitProtocolClient(IGamepadBackend? backend = null)
 
             if (knownScale.HasValue)
             {
+                if (conn.PostOpenSettleMs > 0)
+                    await Task.Delay(conn.PostOpenSettleMs, ct);
                 scale = knownScale.Value;
             }
             else
@@ -285,7 +287,7 @@ public sealed class GuliKitProtocolClient(IGamepadBackend? backend = null)
     {
         try
         {
-            await Task.Delay(100, ct);
+            await Task.Delay(Math.Max(100, conn.PostOpenSettleMs), ct);
 
             // If controller was left holding version bytes on LT/RT from an unfinished session, exit it cleanly first
             // so we calibrate which driver RumbleScaleMode actually reaches the controller.
