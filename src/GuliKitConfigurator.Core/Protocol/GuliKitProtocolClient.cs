@@ -308,48 +308,46 @@ public sealed class GuliKitProtocolClient(IGamepadBackend? backend = null)
                 else
                 {
                     await SendExitSequenceAsync(conn, RumbleScaleMode.Scale100, ct);
-                    var after100 = await WaitForZeroTriggersAsync(conn, 250, ct);
+                    var after100 = await WaitForZeroTriggersAsync(conn, 300, ct);
                     if (after100.Lt == 0 && after100.Rt == 0)
                     {
                         log?.Invoke("Cleared version mode via Scale100.");
                         if (exitAfterProbe)
                             return (preExisting, RumbleScaleMode.Scale100);
                     }
+                    else
+                    {
+                        log?.Invoke($"Triggers remained non-zero (LT=0x{after100.Lt:X2} RT=0x{after100.Rt:X2}); skipping false handshake attribution.");
+                        return null;
+                    }
                 }
             }
 
+            // Probe Scale100 first when the OS/USB parent identifies Bluetooth or a 2.4G Barrot Hyperlink dongle
+            // (avoids 650ms of throwaway Scale255 pulses on wireless links), and Scale255 first on wired USB / XInput.
+            RumbleScaleMode[] probeOrder = conn.Info.IsWireless == true
+                ? [RumbleScaleMode.Scale100, RumbleScaleMode.Scale255]
+                : [RumbleScaleMode.Scale255, RumbleScaleMode.Scale100];
+
             for (int attempt = 1; attempt <= 2; attempt++)
             {
-                // 1) Probe with Scale255 (native Windows XInput & Linux xpad)
-                await SendPacketPulseAsync(conn, 0x01, 0x45, RumbleScaleMode.Scale255, StandardPulseMs, InitGapMs, ct);
-                await SendPacketPulseAsync(conn, 0x17, 0x03, RumbleScaleMode.Scale255, StandardPulseMs, InitGapMs, ct);
-
-                var id = await PollForIdentityAsync(conn, 300, ct);
-                if (id is not null)
+                foreach (var mode in probeOrder)
                 {
-                    log?.Invoke($"Handshake response (Scale255, attempt {attempt}): LT=0x{id.RawModelByte:X2}, RT=0x{id.RawVersionByte:X2}");
-                    if (exitAfterProbe)
-                    {
-                        await SendExitSequenceAsync(conn, RumbleScaleMode.Scale255, ct);
-                        await WaitForZeroTriggersAsync(conn, 300, ct);
-                    }
-                    return (id, RumbleScaleMode.Scale255);
-                }
+                    await SendPacketPulseAsync(conn, 0x01, 0x45, mode, StandardPulseMs, InitGapMs, ct);
+                    await SendPacketPulseAsync(conn, 0x17, 0x03, mode, StandardPulseMs, InitGapMs, ct);
 
-                // 2) Fallback probe with Scale100 (direct 0..100% BT HID drivers such as Linux xpadneo)
-                await SendPacketPulseAsync(conn, 0x01, 0x45, RumbleScaleMode.Scale100, StandardPulseMs, InitGapMs, ct);
-                await SendPacketPulseAsync(conn, 0x17, 0x03, RumbleScaleMode.Scale100, StandardPulseMs, InitGapMs, ct);
-
-                id = await PollForIdentityAsync(conn, 400, ct);
-                if (id is not null)
-                {
-                    log?.Invoke($"Handshake response (Scale100, attempt {attempt}): LT=0x{id.RawModelByte:X2}, RT=0x{id.RawVersionByte:X2}");
-                    if (exitAfterProbe)
+                    int pollWindowMs = mode == RumbleScaleMode.Scale100 ? 400 : 300;
+                    var id = await PollForIdentityAsync(conn, pollWindowMs, ct);
+                    if (id is not null)
                     {
-                        await SendExitSequenceAsync(conn, RumbleScaleMode.Scale100, ct);
-                        await WaitForZeroTriggersAsync(conn, 300, ct);
+                        log?.Invoke($"Handshake response ({mode}, attempt {attempt}): LT=0x{id.RawModelByte:X2}, RT=0x{id.RawVersionByte:X2}");
+                        if (exitAfterProbe)
+                        {
+                            await SendExitSequenceAsync(conn, mode, ct);
+                            await WaitForZeroTriggersAsync(conn, 300, ct);
+                        }
+                        return (id, mode);
                     }
-                    return (id, RumbleScaleMode.Scale100);
                 }
             }
 

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -10,6 +11,7 @@ public sealed class LinuxEvdevBackend : IGamepadBackend
 
     private const int ORDWR = 0x0002;
     private const int ONonBlock = 0x0800;
+    private const int AccessReadWrite = 0x0004 | 0x0002; // R_OK | W_OK
 
     private const ushort BusUsb = 0x03;
     private const ushort BusBluetooth = 0x05;
@@ -26,9 +28,9 @@ public sealed class LinuxEvdevBackend : IGamepadBackend
     public const int AbsHat2X = 0x16;
     public const int AbsHat2Y = 0x17;
 
-    private const int BtnJoystickTrigger = 0x120; // BTN_JOYSTICK / BTN_TRIGGER
-    private const int BtnGamepadSouth = 0x130;    // BTN_GAMEPAD / BTN_SOUTH / BTN_A
-    private const ushort FfRumble = 0x50;
+    public const int BtnJoystickTrigger = 0x120; // BTN_JOYSTICK / BTN_TRIGGER
+    public const int BtnGamepadSouth = 0x130;    // BTN_GAMEPAD / BTN_SOUTH / BTN_A
+    public const ushort FfRumble = 0x50;
 
     private static ulong IoC(uint dir, uint type, uint nr, uint size) =>
         ((ulong)dir << 30) | ((ulong)size << 16) | ((ulong)type << 8) | nr;
@@ -64,6 +66,34 @@ public sealed class LinuxEvdevBackend : IGamepadBackend
         return (lt.HasValue && rt.HasValue) ? (lt.Value, rt.Value) : null;
     }
 
+    /// <summary>
+    /// Parses a Linux sysfs /sys/class/input/eventX/device/capabilities/* hex word list (printed MSW-first)
+    /// into a little-endian byte bitmap matching EVIOCGBIT.
+    /// </summary>
+    public static void ParseSysfsCapabilityBitmap(string sysfsText, Span<byte> dest, int bitsPerWord = 64)
+    {
+        dest.Clear();
+        if (string.IsNullOrWhiteSpace(sysfsText))
+            return;
+
+        var parts = sysfsText.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        int bytesPerWord = bitsPerWord / 8;
+
+        for (int i = 0; i < parts.Length; i++)
+        {
+            // Rightmost token is word 0 (least significant bits 0..bitsPerWord-1)
+            string token = parts[parts.Length - 1 - i];
+            if (!ulong.TryParse(token, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong word))
+                continue;
+
+            int baseByte = i * bytesPerWord;
+            for (int b = 0; b < bytesPerWord && baseByte + b < dest.Length; b++)
+            {
+                dest[baseByte + b] = (byte)((word >> (b * 8)) & 0xFF);
+            }
+        }
+    }
+
     public unsafe IReadOnlyList<GamepadCandidateInfo> EnumerateCandidates(bool includeFiltered = false)
     {
         if (!IsSupported || !Directory.Exists("/dev/input"))
@@ -74,123 +104,49 @@ public sealed class LinuxEvdevBackend : IGamepadBackend
             .ToArray();
 
         var list = new List<(ushort BusType, GamepadCandidateInfo Info)>();
-        byte* nameBuf = stackalloc byte[256];
-        byte* evBits = stackalloc byte[8];
-        byte* absBits = stackalloc byte[16];
-        byte* keyBits = stackalloc byte[96];
-        byte* ffBits = stackalloc byte[16];
+        int bitsPerWord = Environment.Is64BitOperatingSystem ? 64 : 32;
 
         foreach (var path in eventFiles)
         {
-            int fd = OpenFile(path, ORDWR | ONonBlock);
-            if (fd < 0)
+            string fileName = Path.GetFileName(path);
+            int slot = ExtractEventNumber(path);
+
+            // Check R/W permission via access() first without opening the device node!
+            // Opening & closing /dev/input/eventX triggers xpad_open -> usb_control_msg_recv -> xpad_close -> usb_kill_urb,
+            // which puts wired GuliKit endpoints to sleep on stock Linux xpad.
+            if (AccessFile(path, AccessReadWrite) != 0)
             {
                 if (includeFiltered)
                 {
                     int err = Marshal.GetLastPInvokeError();
                     list.Add((ushort.MaxValue, new GamepadCandidateInfo(
-                        Id: $"evdev:{Path.GetFileName(path)}",
+                        Id: $"evdev:{fileName}",
                         DisplayName: path,
                         BackendName: Name,
                         VendorId: null,
                         ProductId: null,
-                        SlotIndex: ExtractEventNumber(path),
+                        SlotIndex: slot,
                         DevicePath: path,
                         SupportsRumble: false,
                         IsFilteredOut: true,
                         FilterReason: err == 13
                             ? "Permission denied (EACCES) opening /dev/input node for read/write rumble"
-                            : $"open() errno {err}")));
+                            : $"access() errno {err}")));
                 }
                 continue;
             }
 
-            try
+            if (TryInspectViaSysfs(path, fileName, slot, bitsPerWord, includeFiltered, out var sysfsEntry))
             {
-                InputId id = default;
-                ioctl_ptr(fd, EviocGId, &id);
-
-                new Span<byte>(nameBuf, 256).Clear();
-                string devName = ioctl_ptr(fd, EviocGName256, nameBuf) >= 0
-                    ? ReadNullTerminatedUtf8(nameBuf, 256)
-                    : Path.GetFileName(path);
-
-                if (DeviceFilterRules.IsBlockedDevice(id.Vendor, id.Product, out var blockedReason))
-                {
-                    if (includeFiltered)
-                    {
-                        list.Add((id.BusType, new GamepadCandidateInfo(
-                            Id: $"evdev:{Path.GetFileName(path)}",
-                            DisplayName: $"{devName} ({path})",
-                            BackendName: Name,
-                            VendorId: id.Vendor,
-                            ProductId: id.Product,
-                            SlotIndex: ExtractEventNumber(path),
-                            DevicePath: path,
-                            SupportsRumble: false,
-                            IsFilteredOut: true,
-                            FilterReason: blockedReason)));
-                    }
-                    continue;
-                }
-
-                var evSpan = new Span<byte>(evBits, 8);
-                var absSpan = new Span<byte>(absBits, 16);
-                var keySpan = new Span<byte>(keyBits, 96);
-                var ffSpan = new Span<byte>(ffBits, 16);
-                evSpan.Clear();
-                absSpan.Clear();
-                keySpan.Clear();
-                ffSpan.Clear();
-
-                ioctl_ptr(fd, EviocGBit(0, 8), evBits);
-                bool hasAbs = TestBit(evSpan, EvAbs);
-                bool hasKey = TestBit(evSpan, EvKey);
-                bool hasFf = TestBit(evSpan, EvFf);
-
-                if (hasAbs) ioctl_ptr(fd, EviocGBit(EvAbs, 16), absBits);
-                if (hasKey) ioctl_ptr(fd, EviocGBit(EvKey, 96), keyBits);
-                if (hasFf) ioctl_ptr(fd, EviocGBit(EvFf, 16), ffBits);
-
-                bool hasGamepadButton = hasKey &&
-                                        (TestBit(keySpan, BtnGamepadSouth) || TestBit(keySpan, BtnJoystickTrigger));
-                bool hasTriggers = hasAbs && TrySelectTriggerAxes(absSpan).HasValue;
-                bool hasRumble = hasFf && TestBit(ffSpan, FfRumble);
-
-                if (!hasGamepadButton || !hasTriggers || !hasRumble)
-                {
-                    if (includeFiltered && (hasGamepadButton || hasTriggers))
-                    {
-                        list.Add((id.BusType, new GamepadCandidateInfo(
-                            Id: $"evdev:{Path.GetFileName(path)}",
-                            DisplayName: $"{devName} ({path})",
-                            BackendName: Name,
-                            VendorId: id.Vendor,
-                            ProductId: id.Product,
-                            SlotIndex: ExtractEventNumber(path),
-                            DevicePath: path,
-                            SupportsRumble: hasRumble,
-                            IsFilteredOut: true,
-                            FilterReason: $"Missing required capabilities (buttons={hasGamepadButton}, triggers={hasTriggers}, rumble={hasRumble})")));
-                    }
-                    continue;
-                }
-
-                list.Add((id.BusType, new GamepadCandidateInfo(
-                    Id: $"evdev:{Path.GetFileName(path)}",
-                    DisplayName: $"{devName} ({path}, {id.Vendor:X4}:{id.Product:X4})",
-                    BackendName: Name,
-                    VendorId: id.Vendor,
-                    ProductId: id.Product,
-                    SlotIndex: ExtractEventNumber(path),
-                    DevicePath: path,
-                    SupportsRumble: true,
-                    IsWireless: id.BusType == BusBluetooth ? true : (id.BusType == BusUsb ? false : null))));
+                if (sysfsEntry.HasValue)
+                    list.Add(sysfsEntry.Value);
+                continue;
             }
-            finally
-            {
-                close(fd);
-            }
+
+            // Fallback to ioctl inspection only if /sys/class/input is unavailable (e.g. chroot/container without sysfs)
+            var ioctlEntry = InspectViaIoctl(path, fileName, slot, includeFiltered);
+            if (ioctlEntry.HasValue)
+                list.Add(ioctlEntry.Value);
         }
 
         // Probe physical USB/Bluetooth hardware ahead of any virtual uinput devices.
@@ -200,6 +156,261 @@ public sealed class LinuxEvdevBackend : IGamepadBackend
             .ThenBy(entry => entry.Info.SlotIndex ?? int.MaxValue)
             .Select(entry => entry.Info)
             .ToList();
+    }
+
+    private bool TryInspectViaSysfs(
+        string devPath,
+        string fileName,
+        int slot,
+        int bitsPerWord,
+        bool includeFiltered,
+        out (ushort BusType, GamepadCandidateInfo Info)? result)
+    {
+        result = null;
+        string sysDir = Path.Combine("/sys/class/input", fileName, "device");
+        string idDir = Path.Combine(sysDir, "id");
+        string capDir = Path.Combine(sysDir, "capabilities");
+
+        if (!Directory.Exists(idDir) || !Directory.Exists(capDir))
+            return false;
+
+        if (!TryReadSysfsHexU16(Path.Combine(idDir, "bustype"), out ushort busType) ||
+            !TryReadSysfsHexU16(Path.Combine(idDir, "vendor"), out ushort vendor) ||
+            !TryReadSysfsHexU16(Path.Combine(idDir, "product"), out ushort product))
+        {
+            return false;
+        }
+
+        string devName = TryReadSysfsLine(Path.Combine(sysDir, "name")) ?? fileName;
+
+        if (DeviceFilterRules.IsBlockedDevice(vendor, product, out var blockedReason))
+        {
+            if (includeFiltered)
+            {
+                result = (busType, new GamepadCandidateInfo(
+                    Id: $"evdev:{fileName}",
+                    DisplayName: $"{devName} ({devPath})",
+                    BackendName: Name,
+                    VendorId: vendor,
+                    ProductId: product,
+                    SlotIndex: slot,
+                    DevicePath: devPath,
+                    SupportsRumble: false,
+                    IsFilteredOut: true,
+                    FilterReason: blockedReason));
+            }
+            return true;
+        }
+
+        Span<byte> evSpan = stackalloc byte[8];
+        Span<byte> absSpan = stackalloc byte[16];
+        Span<byte> keySpan = stackalloc byte[96];
+        Span<byte> ffSpan = stackalloc byte[16];
+
+        ParseSysfsCapabilityBitmap(TryReadSysfsLine(Path.Combine(capDir, "ev")) ?? "", evSpan, bitsPerWord);
+        bool hasAbs = TestBit(evSpan, EvAbs);
+        bool hasKey = TestBit(evSpan, EvKey);
+        bool hasFf = TestBit(evSpan, EvFf);
+
+        if (hasAbs) ParseSysfsCapabilityBitmap(TryReadSysfsLine(Path.Combine(capDir, "abs")) ?? "", absSpan, bitsPerWord);
+        if (hasKey) ParseSysfsCapabilityBitmap(TryReadSysfsLine(Path.Combine(capDir, "key")) ?? "", keySpan, bitsPerWord);
+        if (hasFf) ParseSysfsCapabilityBitmap(TryReadSysfsLine(Path.Combine(capDir, "ff")) ?? "", ffSpan, bitsPerWord);
+
+        bool hasGamepadButton = hasKey &&
+                                (TestBit(keySpan, BtnGamepadSouth) || TestBit(keySpan, BtnJoystickTrigger));
+        bool hasTriggers = hasAbs && TrySelectTriggerAxes(absSpan).HasValue;
+        bool hasRumble = hasFf && TestBit(ffSpan, FfRumble);
+
+        if (!hasGamepadButton || !hasTriggers || !hasRumble)
+        {
+            if (includeFiltered && (hasGamepadButton || hasTriggers))
+            {
+                result = (busType, new GamepadCandidateInfo(
+                    Id: $"evdev:{fileName}",
+                    DisplayName: $"{devName} ({devPath})",
+                    BackendName: Name,
+                    VendorId: vendor,
+                    ProductId: product,
+                    SlotIndex: slot,
+                    DevicePath: devPath,
+                    SupportsRumble: hasRumble,
+                    IsFilteredOut: true,
+                    FilterReason: $"Missing required capabilities (buttons={hasGamepadButton}, triggers={hasTriggers}, rumble={hasRumble})"));
+            }
+            return true;
+        }
+
+        bool isUsb24GDongle = busType == BusUsb && IsWirelessUsbDongleInSysfs(sysDir);
+        bool? isWireless = busType == BusBluetooth || isUsb24GDongle
+            ? true
+            : (busType == BusUsb ? false : null);
+
+        string suffix = isUsb24GDongle ? " [2.4G Dongle]" : "";
+        result = (busType, new GamepadCandidateInfo(
+            Id: $"evdev:{fileName}",
+            DisplayName: $"{devName}{suffix} ({devPath}, {vendor:X4}:{product:X4})",
+            BackendName: Name,
+            VendorId: vendor,
+            ProductId: product,
+            SlotIndex: slot,
+            DevicePath: devPath,
+            SupportsRumble: true,
+            IsWireless: isWireless));
+        return true;
+    }
+
+    private static bool IsWirelessUsbDongleInSysfs(string sysDeviceLink)
+    {
+        try
+        {
+            var resolved = Directory.ResolveLinkTarget(sysDeviceLink, returnFinalTarget: true) as DirectoryInfo;
+            var dir = resolved ?? new DirectoryInfo(sysDeviceLink);
+
+            for (int depth = 0; depth < 5 && dir is not null; depth++, dir = dir.Parent)
+            {
+                string? mfg = TryReadSysfsLine(Path.Combine(dir.FullName, "manufacturer"));
+                string? prod = TryReadSysfsLine(Path.Combine(dir.FullName, "product"));
+                if (mfg is not null && mfg.Contains("Barrot", StringComparison.OrdinalIgnoreCase))
+                    return true;
+                if (prod is not null &&
+                    (prod.Contains("Hyperlink", StringComparison.OrdinalIgnoreCase) ||
+                     prod.Contains("2.4G", StringComparison.OrdinalIgnoreCase) ||
+                     prod.Contains("Receiver", StringComparison.OrdinalIgnoreCase) ||
+                     prod.Contains("Dongle", StringComparison.OrdinalIgnoreCase)))
+                {
+                    return true;
+                }
+            }
+        }
+        catch
+        {
+            // Ignore sysfs symlink resolution errors
+        }
+
+        return false;
+    }
+
+    private static string? TryReadSysfsLine(string path)
+    {
+        try
+        {
+            return File.Exists(path) ? File.ReadAllText(path).Trim() : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static bool TryReadSysfsHexU16(string path, out ushort value)
+    {
+        value = 0;
+        var text = TryReadSysfsLine(path);
+        return text is not null &&
+               ushort.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value);
+    }
+
+    private unsafe (ushort BusType, GamepadCandidateInfo Info)? InspectViaIoctl(
+        string path,
+        string fileName,
+        int slot,
+        bool includeFiltered)
+    {
+        int fd = OpenFile(path, ORDWR | ONonBlock);
+        if (fd < 0)
+            return null;
+
+        byte* nameBuf = stackalloc byte[256];
+        byte* evBits = stackalloc byte[8];
+        byte* absBits = stackalloc byte[16];
+        byte* keyBits = stackalloc byte[96];
+        byte* ffBits = stackalloc byte[16];
+
+        try
+        {
+            InputId id = default;
+            ioctl_ptr(fd, EviocGId, &id);
+
+            new Span<byte>(nameBuf, 256).Clear();
+            string devName = ioctl_ptr(fd, EviocGName256, nameBuf) >= 0
+                ? ReadNullTerminatedUtf8(nameBuf, 256)
+                : fileName;
+
+            if (DeviceFilterRules.IsBlockedDevice(id.Vendor, id.Product, out var blockedReason))
+            {
+                if (!includeFiltered)
+                    return null;
+
+                return (id.BusType, new GamepadCandidateInfo(
+                    Id: $"evdev:{fileName}",
+                    DisplayName: $"{devName} ({path})",
+                    BackendName: Name,
+                    VendorId: id.Vendor,
+                    ProductId: id.Product,
+                    SlotIndex: slot,
+                    DevicePath: path,
+                    SupportsRumble: false,
+                    IsFilteredOut: true,
+                    FilterReason: blockedReason));
+            }
+
+            var evSpan = new Span<byte>(evBits, 8);
+            var absSpan = new Span<byte>(absBits, 16);
+            var keySpan = new Span<byte>(keyBits, 96);
+            var ffSpan = new Span<byte>(ffBits, 16);
+            evSpan.Clear();
+            absSpan.Clear();
+            keySpan.Clear();
+            ffSpan.Clear();
+
+            ioctl_ptr(fd, EviocGBit(0, 8), evBits);
+            bool hasAbs = TestBit(evSpan, EvAbs);
+            bool hasKey = TestBit(evSpan, EvKey);
+            bool hasFf = TestBit(evSpan, EvFf);
+
+            if (hasAbs) ioctl_ptr(fd, EviocGBit(EvAbs, 16), absBits);
+            if (hasKey) ioctl_ptr(fd, EviocGBit(EvKey, 96), keyBits);
+            if (hasFf) ioctl_ptr(fd, EviocGBit(EvFf, 16), ffBits);
+
+            bool hasGamepadButton = hasKey &&
+                                    (TestBit(keySpan, BtnGamepadSouth) || TestBit(keySpan, BtnJoystickTrigger));
+            bool hasTriggers = hasAbs && TrySelectTriggerAxes(absSpan).HasValue;
+            bool hasRumble = hasFf && TestBit(ffSpan, FfRumble);
+
+            if (!hasGamepadButton || !hasTriggers || !hasRumble)
+            {
+                if (includeFiltered && (hasGamepadButton || hasTriggers))
+                {
+                    return (id.BusType, new GamepadCandidateInfo(
+                        Id: $"evdev:{fileName}",
+                        DisplayName: $"{devName} ({path})",
+                        BackendName: Name,
+                        VendorId: id.Vendor,
+                        ProductId: id.Product,
+                        SlotIndex: slot,
+                        DevicePath: path,
+                        SupportsRumble: hasRumble,
+                        IsFilteredOut: true,
+                        FilterReason: $"Missing required capabilities (buttons={hasGamepadButton}, triggers={hasTriggers}, rumble={hasRumble})"));
+                }
+                return null;
+            }
+
+            return (id.BusType, new GamepadCandidateInfo(
+                Id: $"evdev:{fileName}",
+                DisplayName: $"{devName} ({path}, {id.Vendor:X4}:{id.Product:X4})",
+                BackendName: Name,
+                VendorId: id.Vendor,
+                ProductId: id.Product,
+                SlotIndex: slot,
+                DevicePath: path,
+                SupportsRumble: true,
+                IsWireless: id.BusType == BusBluetooth ? true : (id.BusType == BusUsb ? false : null)));
+        }
+        finally
+        {
+            close(fd);
+        }
     }
 
     public unsafe IGamepadConnection Open(GamepadCandidateInfo candidate)
@@ -420,7 +631,7 @@ public sealed class LinuxEvdevBackend : IGamepadBackend
         }
     }
 
-    private static bool TestBit(ReadOnlySpan<byte> arr, int bit)
+    public static bool TestBit(ReadOnlySpan<byte> arr, int bit)
     {
         int idx = bit >> 3;
         return idx < arr.Length && (arr[idx] & (1 << (bit & 7))) != 0;
@@ -489,6 +700,9 @@ public sealed class LinuxEvdevBackend : IGamepadBackend
         [FieldOffset(16)] public ushort StrongMagnitude;
         [FieldOffset(18)] public ushort WeakMagnitude;
     }
+
+    [DllImport("libc", EntryPoint = "access", SetLastError = true)]
+    private static extern int AccessFile([MarshalAs(UnmanagedType.LPUTF8Str)] string pathname, int mode);
 
     [DllImport("libc", EntryPoint = "open", SetLastError = true)]
     private static extern int OpenFile([MarshalAs(UnmanagedType.LPUTF8Str)] string pathname, int flags);

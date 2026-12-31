@@ -35,24 +35,50 @@ public sealed class ProtocolAndViewModelTests
     }
 
     [Fact]
-    public void Scale100_ReconstructsExactPercentageByte_AcrossBothTruncatingAndRoundingDrivers()
+    public void Scale100_ReconstructsExactPercentageByte_AcrossBarrot24GDongle_AndTruncatingAndRoundingDrivers()
     {
         for (byte b = 0; b <= 99; b++)
         {
             ushort u16 = RegisterCodec.EncodeMotorSpeed(b, RumbleScaleMode.Scale100);
+            byte u8 = (byte)(u16 >> 8);
 
-            // Linux hid-microsoft.c: ((u32)u16 * 100) / U16_MAX
+            // 1) Linux xpad / Windows XInput (u8 = u16 >> 8) + GuliKit Barrot 2.4G Hyperlink dongle: (u8 * 100) / 255
+            byte barrot24G = (byte)((u8 * 100) / 255);
+            Assert.Equal(b, barrot24G);
+
+            // 2) 8-bit rounding: (u8 * 100 + 127) / 255
+            byte u8Rounded = (byte)((u8 * 100 + 127) / 255);
+            Assert.Equal(b, u8Rounded);
+
+            // 3) Linux hid-microsoft.c: ((u32)u16 * 100) / U16_MAX
             byte hidMicrosoft = (byte)(((uint)u16 * 100) / 65535u);
             Assert.Equal(b, hidMicrosoft);
 
-            // Linux xpadneo rumble.c: (u8)((u16 * 100 + S16_MAX) / U16_MAX)
+            // 4) Linux xpadneo rumble.c: (u8)((u16 * 100 + S16_MAX) / U16_MAX)
             byte xpadneo = (byte)(((uint)u16 * 100 + 32767u) / 65535u);
             Assert.Equal(b, xpadneo);
 
-            // Chromium float normalization: trunc((u16 / 65535.0) * 100)
+            // 5) Chromium float normalization: trunc((u16 / 65535.0) * 100)
             byte chromium = (byte)((u16 / 65535.0) * 100.0);
             Assert.Equal(b, chromium);
         }
+    }
+
+    [Fact]
+    public void LinuxSysfsCapabilityParser_DecodesReal64BitXpadSysfsBitmaps()
+    {
+        Span<byte> ffSpan = stackalloc byte[16];
+        LinuxEvdevBackend.ParseSysfsCapabilityBitmap("107030000 0", ffSpan, bitsPerWord: 64);
+        Assert.True(LinuxEvdevBackend.TestBit(ffSpan, LinuxEvdevBackend.FfRumble));
+
+        Span<byte> keySpan = stackalloc byte[96];
+        LinuxEvdevBackend.ParseSysfsCapabilityBitmap("7cdb000000000000 0 0 0 0", keySpan, bitsPerWord: 64);
+        Assert.True(LinuxEvdevBackend.TestBit(keySpan, LinuxEvdevBackend.BtnGamepadSouth));
+
+        Span<byte> absSpan = stackalloc byte[16];
+        LinuxEvdevBackend.ParseSysfsCapabilityBitmap("3003f", absSpan, bitsPerWord: 64);
+        Assert.Equal(((uint)LinuxEvdevBackend.AbsZ, (uint)LinuxEvdevBackend.AbsRz),
+            LinuxEvdevBackend.TrySelectTriggerAxes(absSpan));
     }
 
     [Fact]

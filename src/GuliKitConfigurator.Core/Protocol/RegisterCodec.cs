@@ -35,12 +35,16 @@ public static class RegisterCodec
             return (ushort)(protocolByte * 257);
         }
 
-        // Direct Bluetooth HID 0..100% drivers:
-        // - Linux hid-microsoft & Chromium truncate: (u16 * 100) / 65535
-        // - Linux xpadneo rounds:                    (u16 * 100 + 32767) / 65535
-        // A +0.25% (+16384/100) midpoint bias lands squarely inside [ceil(655.35*b), floor(655.35*b + 327.67)],
-        // reconstructing exact byte b for every b in 0..99 across both truncating and rounding drivers.
-        return (ushort)((protocolByte * 65535 + 16384) / 100);
+        // Because 65535 == 255 * 257, choosing u8 = ceil(b * 255 / 100) = (b * 255 + 99) / 100 and
+        // u16 = u8 * 257 ((u8 << 8) | u8) satisfies u16 >> 8 == u8 AND u16 / 65535 == u8 / 255 identically.
+        // Exhaustively verified across b in 0..99 to reconstruct exact byte b under all 5 pipelines:
+        //   1) xpad / XInput (u8 = u16 >> 8) + GuliKit Barrot 2.4G Hyperlink dongle truncating (u8 * 100) / 255
+        //   2) xpad / XInput (u8 = u16 >> 8) + 8-bit rounding (u8 * 100 + 127) / 255
+        //   3) Linux hid-microsoft 16-bit truncating ((uint)u16 * 100) / 65535
+        //   4) Linux xpadneo 16-bit rounding ((uint)u16 * 100 + 32767) / 65535
+        //   5) Chromium Gamepad API float trunc((u16 / 65535.0) * 100.0)
+        ushort u8 = (ushort)((protocolByte * 255 + 99) / 100);
+        return (ushort)(u8 * 257);
     }
 
     public static ushort EncodeMotorSpeed(byte protocolByte, ConnectionTransport transport) =>
