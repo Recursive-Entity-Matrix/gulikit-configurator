@@ -88,6 +88,7 @@ gulikit factory-reset --confirm
 
 ## Platform Notes
 
+- **Firmware Requirement (V5.5+):** GuliKit added the rumble-to-trigger software configuration protocol in **KK3 Max / Pro firmware V5.5+** (older factory firmwares such as V3.x / V4.x will buzz during the probe without replying). To update on Linux or Windows without an installer: power off the controller, connect via USB cable, hold **APG (double-square) + A** until the `GuliKit` USB drive mounts, and copy the latest `.bin` firmware into it. (For wireless/Bluetooth config on older units, also ensure the controller's Bluetooth module firmware is V5.07+ and Hyperlink 2.4G dongle is V1.1+.)
 - **Controller Mode:** Connect the KK3 Max in **Windows / XInput** mode (wired USB, 2.4G Hyperlink dongle, or XInput Bluetooth).
 - **Linux Permissions:** Writing force-feedback packets to `/dev/input/event*` requires read/write access to the controller's event node. Most modern distros grant this automatically to the active desktop session via `uaccess`; if you see `EACCES`, add your user to the `input` group (`sudo usermod -aG input $USER`) or add a udev rule with `TAG+="uaccess"`.
 - **Firmware Version Reporting:** Version numbers are decoded directly from the byte reported by the controller using the exact formula in `setup.gulikit.com` (`(rt & 0x7F) / 10`). Use `gulikit info` to inspect the raw wire byte if needed.

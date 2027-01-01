@@ -538,7 +538,7 @@ public sealed class MainWindowViewModel : ObservableObject
             {
                 StatusMessage = eligible.Count == 0
                     ? "No XInput/evdev gamepads detected. Check USB/2.4G/Bluetooth connection."
-                    : $"Scanned {eligible.Count} gamepad(s), none responded as a GuliKit controller.";
+                    : $"Scanned {eligible.Count} gamepad(s), none responded (requires KK3 firmware V5.5+ in Windows/XInput mode).";
             }
         }
         finally

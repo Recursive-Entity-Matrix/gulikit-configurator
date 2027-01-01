@@ -180,7 +180,7 @@ static async Task<int> RunListAsync(
     }
     else if (activeGuliKitCount == 0)
     {
-        Console.WriteLine("No GuliKit controllers responded to handshake.");
+        Console.WriteLine("No GuliKit controllers responded to handshake (requires KK3 firmware V5.5+ in Windows/XInput mode).");
     }
 
     return activeGuliKitCount > 0 ? 0 : 1;
@@ -211,14 +211,14 @@ static async Task<DiscoveredController> ResolveTargetControllerAsync(
 
         var (id, scale, _) = await client.ProbeIdentityAsync(matched, logger, ct);
         if (id is null)
-            throw new InvalidOperationException($"Device '{matched.Id}' did not respond to the GuliKit version handshake.");
+            throw new InvalidOperationException($"Device '{matched.Id}' did not respond to the GuliKit handshake (requires KK3 firmware V5.5+ in Windows/XInput mode).");
 
         return new DiscoveredController(matched, id, scale);
     }
 
     var discovered = await client.DiscoverControllersAsync(logger, ct);
     if (discovered.Count == 0)
-        throw new InvalidOperationException("No GuliKit controller responded on any connected gamepad slot.");
+        throw new InvalidOperationException("No GuliKit controller responded on any connected gamepad slot (requires KK3 firmware V5.5+ in Windows/XInput mode).");
     if (discovered.Count > 1)
     {
         var list = string.Join(", ", discovered.Select(d => $"{d.Candidate.Id} ({d.Identity.Model.ToDisplayName()})"));
